@@ -10,9 +10,9 @@ import SwiftUI
 struct StreakCalendarView: View {
 
     let workouts: [Workout]
+    @Environment(\.calendar) private var calendar
     @State private var selectedDate = Date.now
 
-    private let calendar = Calendar.current
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
 
     var body: some View {
@@ -50,25 +50,27 @@ struct StreakCalendarView: View {
                 }
 
                 ForEach(days, id: \.self) { day in
-                    let active = activeDays.contains(day)
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(active ? Color.accentColor : Color.gray.opacity(0.15))
-                        .frame(height: 34)
-                        .overlay {
-                            Text("\(calendar.component(.day, from: day))")
-                                .font(.caption2)
-                                .foregroundStyle(active ? .white : .secondary)
+                    if activeDays.contains(day) {
+                        NavigationLink {
+                            WorkoutDayView(day: day, calendar: calendar)
+                        } label: {
+                            dayCell(day, hasWorkouts: true)
                         }
-                        .overlay {
-                            if calendar.isDateInToday(day) {
-                                RoundedRectangle(cornerRadius: 6)
-                                    .strokeBorder(Color.primary, lineWidth: 1.5)
-                            }
-                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue("Workouts logged")
+                    } else {
+                        dayCell(day, hasWorkouts: false)
+                    }
                 }
             }
             .id(monthStart)
             .transition(.opacity)
+
+            if days.contains(where: activeDays.contains) {
+                Text("Tap a highlighted day to view workouts.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding()
         .background(.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
@@ -81,6 +83,25 @@ struct StreakCalendarView: View {
                     showMonth(offset: movement.width > 0 ? -1 : 1)
                 }
         )
+    }
+
+    private func dayCell(_ day: Date, hasWorkouts: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 6)
+            .fill(hasWorkouts ? Color.accentColor : Color.gray.opacity(0.15))
+            .frame(height: 34)
+            .overlay {
+                Text("\(calendar.component(.day, from: day))")
+                    .font(.caption2)
+                    .foregroundStyle(hasWorkouts ? .white : .secondary)
+            }
+            .overlay {
+                if calendar.isDateInToday(day) {
+                    RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(Color.primary, lineWidth: 1.5)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(day, format: .dateTime.weekday(.wide).month(.wide).day().year()))
     }
 
     private func monthButton(_ label: String, icon: String, offset: Int) -> some View {

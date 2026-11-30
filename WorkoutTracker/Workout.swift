@@ -29,6 +29,13 @@ final class Workout {
         return (try? JSONDecoder().decode([WorkoutExercise].self, from: exerciseData)) ?? []
     }
 
+    static func logged(on day: Date, calendar: Calendar) -> Predicate<Workout> {
+        let interval = calendar.dateInterval(of: .day, for: day)
+        let start = interval?.start ?? day
+        let end = interval?.end ?? day
+        return #Predicate { $0.date >= start && $0.date < end }
+    }
+
     func saveEdits(date: Date, summary: String, exercises: [WorkoutExercise], in context: ModelContext) throws {
         let updatedExerciseData = try Self.encodeExercises(exercises)
         let previousDate = self.date

@@ -20,15 +20,7 @@ struct WorkoutsView: View {
                     NavigationLink {
                         WorkoutDetailView(workout: workout)
                     } label: {
-                        let names = workout.exercises.map(\.name)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(names.isEmpty ? workout.summary : names.formatted(.list(type: .and)))
-                                .font(.headline)
-                                .lineLimit(2)
-                            Text(workout.date, style: .date)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                        WorkoutHistoryRow(workout: workout)
                     }
                 }
                 .onDelete(perform: deleteWorkouts)
@@ -64,6 +56,23 @@ struct WorkoutsView: View {
     private func deleteWorkouts(at offsets: IndexSet) {
         for index in offsets {
             context.delete(workouts[index])
+        }
+    }
+}
+
+struct WorkoutHistoryRow: View {
+    let workout: Workout
+    var dateStyle: Text.DateStyle = .date
+
+    var body: some View {
+        let names = workout.exercises.map(\.name)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(names.isEmpty ? workout.summary : names.formatted(.list(type: .and)))
+                .font(.headline)
+                .lineLimit(2)
+            Text(workout.date, style: dateStyle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

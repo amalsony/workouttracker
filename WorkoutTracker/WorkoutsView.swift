@@ -1,5 +1,5 @@
 //
-//  ContentView.swift
+//  WorkoutsView.swift
 //  WorkoutTracker
 //
 //  Created by Amal Sony on 6/16/26.
@@ -12,20 +12,33 @@ struct WorkoutsView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
     @State private var showingLogSheet = false
+    @State private var searchText = ""
 
     var body: some View {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let visibleWorkouts = query.isEmpty ? workouts : workouts.filter { $0.matchesSearch(query) }
+
         NavigationStack {
             List {
-                ForEach(workouts) { workout in
+                ForEach(visibleWorkouts) { workout in
                     NavigationLink {
                         WorkoutDetailView(workout: workout)
                     } label: {
                         WorkoutHistoryRow(workout: workout)
                     }
                 }
-                .onDelete(perform: deleteWorkouts)
+                .onDelete { offsets in
+                    for index in offsets {
+                        context.delete(visibleWorkouts[index])
+                    }
+                }
             }
             .navigationTitle("Workouts")
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Search exercises or notes"
+            )
             .overlay {
                 if workouts.isEmpty {
                     ContentUnavailableView(
@@ -33,6 +46,8 @@ struct WorkoutsView: View {
                         systemImage: "figure.run",
                         description: Text("Tap + to log your first workout.")
                     )
+                } else if visibleWorkouts.isEmpty {
+                    ContentUnavailableView.search(text: query)
                 }
             }
             .toolbar {
@@ -50,12 +65,6 @@ struct WorkoutsView: View {
         .sheet(isPresented: $showingLogSheet) {
             LogWorkoutView()
                 .presentationDetents([.medium, .large])
-        }
-    }
-
-    private func deleteWorkouts(at offsets: IndexSet) {
-        for index in offsets {
-            context.delete(workouts[index])
         }
     }
 }

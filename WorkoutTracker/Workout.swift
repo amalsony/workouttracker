@@ -29,6 +29,12 @@ final class Workout {
         return (try? JSONDecoder().decode([WorkoutExercise].self, from: exerciseData)) ?? []
     }
 
+    func matchesSearch(_ query: String) -> Bool {
+        summary.localizedStandardContains(query) || exercises.contains { exercise in
+            exercise.name.localizedStandardContains(query) || exercise.notes.localizedStandardContains(query)
+        }
+    }
+
     static func logged(on day: Date, calendar: Calendar) -> Predicate<Workout> {
         let interval = calendar.dateInterval(of: .day, for: day)
         let start = interval?.start ?? day

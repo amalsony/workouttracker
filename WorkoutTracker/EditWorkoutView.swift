@@ -8,6 +8,7 @@ struct EditWorkoutView: View {
     let workout: Workout
 
     @State private var date: Date
+    @State private var name: String
     @State private var notes: String
     @State private var exercises: [WorkoutExercise]
     @State private var showingSaveError = false
@@ -15,6 +16,7 @@ struct EditWorkoutView: View {
     init(workout: Workout) {
         self.workout = workout
         _date = State(initialValue: workout.date)
+        _name = State(initialValue: workout.name ?? "")
         _notes = State(initialValue: workout.summary)
         _exercises = State(initialValue: workout.exercises)
     }
@@ -31,6 +33,7 @@ struct EditWorkoutView: View {
         NavigationStack {
             Form {
                 Section {
+                    TextField("Workout name (optional)", text: $name)
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                 }
                 WorkoutExerciseFields(exercises: $exercises)
@@ -65,6 +68,7 @@ struct EditWorkoutView: View {
         do {
             try workout.saveEdits(
                 date: date,
+                name: name,
                 summary: trimmedNotes,
                 exercises: exercises.map(\.cleanedUp),
                 in: context

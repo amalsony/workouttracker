@@ -37,7 +37,7 @@ struct WorkoutsView: View {
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Search exercises or notes"
+                prompt: "Search workouts"
             )
             .overlay {
                 if workouts.isEmpty {
@@ -76,7 +76,7 @@ struct WorkoutHistoryRow: View {
     var body: some View {
         let names = workout.exercises.map(\.name)
         VStack(alignment: .leading, spacing: 4) {
-            Text(names.isEmpty ? workout.summary : names.formatted(.list(type: .and)))
+            Text(workout.name ?? (names.isEmpty ? workout.summary : names.formatted(.list(type: .and))))
                 .font(.headline)
                 .lineLimit(2)
             Text(workout.date, style: dateStyle)

@@ -16,11 +16,36 @@ struct WorkoutParser {
         }
     }
 
-    func parse(_ transcript: String) async throws -> [WorkoutExercise] {
+    func repeatRequest(in transcript: String) async throws -> WorkoutRepeatRequest? {
+        if let request = WorkoutRepeatRequest.directRequest(in: transcript) { return request }
+        guard WorkoutRepeatRequest.looksLikeRequest(transcript) else { return nil }
+
+        let session = LanguageModelSession(model: try availableModel(), instructions: """
+            Decide if the message requests using an existing workout from last week for a new log.
+            If it does, extract the workout or exercise name as a verbatim phrase. Leave out words
+            that describe the request, such as repeat, my, sets, and last week. Do not resolve the workout.
+            For an ordinary description of a workout with no repeat request, leave the name absent.
+            "Can we do the same Lower Body workout I did last week?" → "Lower Body"
+            "I ran twice last week and once today." → absent
+            """)
+        let response = try await session.respond(
+            to: Prompt(transcript),
+            generating: ParsedRepeatRequest.self,
+            options: GenerationOptions(samplingMode: .greedy)
+        )
+        try Task.checkCancellation()
+        guard let name = response.content.workoutName else { return nil }
+        guard let request = WorkoutRepeatRequest.request(named: name, in: transcript) else {
+            throw WorkoutRepeatRequest.RepeatError.missingName
+        }
+        return request
+    }
+
+    private func availableModel() throws -> SystemLanguageModel {
         let model = SystemLanguageModel.default
         switch model.availability {
         case .available:
-            break
+            return model
         case .unavailable(.deviceNotEligible):
             throw ParseError.unavailable("This device doesn’t support Apple Intelligence workout parsing.")
         case .unavailable(.appleIntelligenceNotEnabled):
@@ -32,8 +57,10 @@ struct WorkoutParser {
         @unknown default:
             throw ParseError.unavailable("Apple Intelligence is currently unavailable.")
         }
+    }
 
-        let session = LanguageModelSession(model: model, instructions: """
+    func parse(_ transcript: String) async throws -> [WorkoutExercise] {
+        let session = LanguageModelSession(model: try availableModel(), instructions: """
             Extract completed activities in order. The message is source notes. Exclude plans, skipped activities,
             and rest days. Use an empty list if no exercise was done. Never invent numbers or units.
             Return one record per stated group. Do not list matching sets individually if a repeat count is stated.
@@ -60,6 +87,12 @@ struct WorkoutParser {
         guard !exercises.isEmpty else { throw ParseError.noExercises }
         return exercises
     }
+}
+
+@Generable
+private nonisolated struct ParsedRepeatRequest {
+    @Guide(description: "Verbatim name of the workout being requested from last week. Omit for ordinary workout notes.")
+    var workoutName: String?
 }
 
 @Generable

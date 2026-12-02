@@ -2,16 +2,29 @@ import SwiftUI
 
 struct WorkoutReviewView: View {
     let notes: String
+    let repeatSourceDate: Date?
+    @Binding var name: String
+    @Binding var repeatNotes: String
     @Binding var exercises: [WorkoutExercise]
 
     var body: some View {
         Form {
             Section {
-                Text("Check the exercises before saving. Each set can have its own reps and weight.")
-                    .foregroundStyle(.secondary)
+                TextField("Workout name (optional)", text: $name)
+            } footer: {
+                if let repeatSourceDate {
+                    Text("Copied from \(repeatSourceDate, format: .dateTime.month(.abbreviated).day().year().hour().minute()). Review the sets before saving.")
+                } else {
+                    Text("Check the exercises before saving. Each set can have its own reps and weight.")
+                }
             }
             WorkoutExerciseFields(exercises: $exercises)
-            if !notes.isEmpty {
+            if repeatSourceDate != nil {
+                Section("Workout notes") {
+                    TextField("Notes for this workout", text: $repeatNotes, axis: .vertical)
+                        .lineLimit(3...7)
+                }
+            } else if !notes.isEmpty {
                 Section("Workout notes") {
                     Text(notes)
                         .textSelection(.enabled)

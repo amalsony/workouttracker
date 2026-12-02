@@ -11,23 +11,28 @@ import SwiftData
 struct LogWorkoutView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
+    @Environment(\.calendar) private var calendar
     @State private var transcriber = SpeechTranscriberService()
     @State private var speechTask: Task<Void, Never>?
     @State private var speechProgress = "Preparing microphone…"
     @State private var parseTask: Task<Void, Never>?
     @State private var parseError: String?
     @State private var exercises: [WorkoutExercise] = []
+    @State private var draftName = ""
+    @State private var repeatSourceDate: Date?
+    @State private var repeatNotes = ""
     @State private var reviewedNotes: String?
     @State private var isManualDraft = false
     @State private var showingReview = false
     @State private var showingSaveError = false
+    @State private var isSaving = false
 
     private var notes: String {
         transcriber.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var isBusy: Bool {
-        speechTask != nil || transcriber.isRecording || parseTask != nil
+        speechTask != nil || transcriber.isRecording || parseTask != nil || isSaving
     }
 
     private var canReview: Bool {
@@ -38,7 +43,13 @@ struct LogWorkoutView: View {
         NavigationStack {
             Group {
                 if showingReview {
-                    WorkoutReviewView(notes: notes, exercises: $exercises)
+                    WorkoutReviewView(
+                        notes: notes,
+                        repeatSourceDate: repeatSourceDate,
+                        name: $draftName,
+                        repeatNotes: $repeatNotes,
+                        exercises: $exercises
+                    )
                 } else {
                     captureForm
                 }
@@ -59,7 +70,7 @@ struct LogWorkoutView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     if showingReview {
                         Button("Save") { saveWorkout(exercises: exercises) }
-                            .disabled(exercises.isEmpty || !exercises.allSatisfy(\.isValid))
+                            .disabled(isSaving || exercises.isEmpty || !exercises.allSatisfy(\.isValid))
                     } else {
                         Button("Review", action: parseWorkout)
                             .disabled(!canReview)
@@ -91,7 +102,7 @@ struct LogWorkoutView: View {
             } header: {
                 Text("Workout notes")
             } footer: {
-                Text("Type or record what you did, then tap Review to check the extracted exercises.")
+                Text("Describe what you did or say “Repeat my Push Day sets from last week,” then tap Review.")
             }
 
             Section {
@@ -121,7 +132,7 @@ struct LogWorkoutView: View {
 
             if parseTask != nil {
                 Section {
-                    ProgressView("Extracting exercises…")
+                    ProgressView("Preparing workout…")
                 }
             }
             if let parseError {
@@ -144,6 +155,10 @@ struct LogWorkoutView: View {
     private func openManualReview() {
         guard !isBusy else { return }
         if reviewedNotes != notes {
+            if repeatSourceDate != nil {
+                clearRepeatDraft()
+                exercises = []
+            }
             if exercises.isEmpty { exercises = [WorkoutExercise()] }
             reviewedNotes = notes
             isManualDraft = true
@@ -177,13 +192,27 @@ struct LogWorkoutView: View {
         parseTask = Task {
             defer { parseTask = nil }
             do {
-                let result = try await WorkoutParser().parse(source)
+                let parser = WorkoutParser()
+                let request = try await parser.repeatRequest(in: source)
                 try Task.checkCancellation()
-                exercises = result
+                if let request {
+                    let draft = try request.load(in: context, calendar: calendar)
+                    draftName = draft.name
+                    repeatSourceDate = draft.sourceDate
+                    repeatNotes = ""
+                    exercises = draft.exercises
+                } else {
+                    let result = try await parser.parse(source)
+                    try Task.checkCancellation()
+                    if repeatSourceDate != nil { clearRepeatDraft() }
+                    exercises = result
+                }
                 reviewedNotes = source
                 isManualDraft = false
                 showingReview = true
             } catch let error as WorkoutParser.ParseError {
+                if !Task.isCancelled { parseError = error.localizedDescription }
+            } catch let error as WorkoutRepeatRequest.RepeatError {
                 if !Task.isCancelled { parseError = error.localizedDescription }
             } catch {
                 if !Task.isCancelled {
@@ -193,6 +222,12 @@ struct LogWorkoutView: View {
         }
     }
 
+    private func clearRepeatDraft() {
+        draftName = ""
+        repeatSourceDate = nil
+        repeatNotes = ""
+    }
+
     private func cancelTasks() {
         parseTask?.cancel()
         speechTask?.cancel()
@@ -200,19 +235,22 @@ struct LogWorkoutView: View {
     }
 
     private func saveWorkout(exercises: [WorkoutExercise]) {
-        guard !isBusy, !exercises.isEmpty || !notes.isEmpty, exercises.allSatisfy(\.isValid) else { return }
+        let summary = showingReview && repeatSourceDate != nil
+            ? repeatNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+            : notes
+        guard !isBusy, !exercises.isEmpty || !summary.isEmpty, exercises.allSatisfy(\.isValid) else { return }
+        isSaving = true
 
         do {
-            let workout = try Workout(summary: notes, exercises: exercises.map(\.cleanedUp))
-            context.insert(workout)
-            do {
-                try context.save()
-            } catch {
-                context.delete(workout)
-                throw error
-            }
+            try Workout.log(
+                name: showingReview ? draftName : nil,
+                summary: summary,
+                exercises: exercises.map(\.cleanedUp),
+                in: context
+            )
             dismiss()
         } catch {
+            isSaving = false
             showingSaveError = true
         }
     }

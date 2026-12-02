@@ -8,6 +8,11 @@ struct WorkoutDetailView: View {
         let exercises = workout.exercises
 
         List {
+            if let name = workout.name {
+                Section {
+                    Text(name).font(.title3.weight(.semibold))
+                }
+            }
             if !exercises.isEmpty {
                 Section("Exercises") {
                     ForEach(exercises) { exercise in

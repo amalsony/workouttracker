@@ -6,8 +6,44 @@ struct WorkoutRepeatRequest {
 
     struct Draft {
         let name: String
-        let sourceDate: Date
         let exercises: [WorkoutExercise]
+    }
+
+    struct Source: Identifiable {
+        let id: PersistentIdentifier
+        let name: String
+        let date: Date
+        let exercises: [WorkoutExercise]
+
+        func makeDraft() -> Draft {
+            Draft(name: name, exercises: exercises.map { exercise in
+                var copy = exercise
+                copy.id = UUID()
+                for index in copy.setEntries.indices {
+                    copy.setEntries[index].id = UUID()
+                }
+                return copy
+            })
+        }
+    }
+
+    struct Selection {
+        let sources: [Source]
+        private(set) var source: Source
+        private var drafts: [Source.ID: Draft] = [:]
+
+        init?(sources: [Source]) {
+            guard let latest = sources.first else { return nil }
+            self.sources = sources
+            source = latest
+        }
+
+        mutating func select(_ id: Source.ID, keeping draft: Draft) -> Draft? {
+            guard id != source.id, let next = sources.first(where: { $0.id == id }) else { return nil }
+            drafts[source.id] = draft
+            source = next
+            return drafts[id] ?? next.makeDraft()
+        }
     }
 
     enum RepeatError: LocalizedError {
@@ -43,7 +79,7 @@ struct WorkoutRepeatRequest {
         return Self(workoutName: name)
     }
 
-    func load(in context: ModelContext, now: Date = .now, calendar: Calendar) throws -> Draft {
+    func load(in context: ModelContext, now: Date = .now, calendar: Calendar) throws -> Selection {
         guard let current = calendar.dateInterval(of: .weekOfYear, for: now),
               let previous = calendar.dateInterval(of: .weekOfYear, for: current.start.addingTimeInterval(-1)) else {
             throw RepeatError.noMatch(workoutName)
@@ -56,25 +92,18 @@ struct WorkoutRepeatRequest {
             sortBy: [SortDescriptor(\Workout.date, order: .reverse)]
         )
 
-        for workout in try context.fetch(descriptor) {
+        let sources: [Source] = try context.fetch(descriptor).compactMap { workout in
             let exercises = workout.exercises
-            guard !exercises.isEmpty, matches(workout, exercises: exercises) else { continue }
-
-            return Draft(
+            guard !exercises.isEmpty, matches(workout, exercises: exercises) else { return nil }
+            return Source(
+                id: workout.persistentModelID,
                 name: workout.name ?? workoutName,
-                sourceDate: workout.date,
-                exercises: exercises.map { exercise in
-                    var copy = exercise
-                    copy.id = UUID()
-                    for index in copy.setEntries.indices {
-                        copy.setEntries[index].id = UUID()
-                    }
-                    return copy
-                }
+                date: workout.date,
+                exercises: exercises
             )
         }
-
-        throw RepeatError.noMatch(workoutName)
+        guard let selection = Selection(sources: sources) else { throw RepeatError.noMatch(workoutName) }
+        return selection
     }
 
     private func matches(_ workout: Workout, exercises: [WorkoutExercise]) -> Bool {

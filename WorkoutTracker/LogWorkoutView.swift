@@ -19,7 +19,7 @@ struct LogWorkoutView: View {
     @State private var parseError: String?
     @State private var exercises: [WorkoutExercise] = []
     @State private var draftName = ""
-    @State private var repeatSourceDate: Date?
+    @State private var repeatSelection: WorkoutRepeatRequest.Selection?
     @State private var repeatNotes = ""
     @State private var reviewedNotes: String?
     @State private var isManualDraft = false
@@ -45,10 +45,14 @@ struct LogWorkoutView: View {
                 if showingReview {
                     WorkoutReviewView(
                         notes: notes,
-                        repeatSourceDate: repeatSourceDate,
+                        repeatSelection: repeatSelection,
                         name: $draftName,
                         repeatNotes: $repeatNotes,
-                        exercises: $exercises
+                        exercises: $exercises,
+                        repeatSourceID: Binding(
+                            get: { repeatSelection?.source.id },
+                            set: { if let id = $0 { selectRepeatSource(id) } }
+                        )
                     )
                 } else {
                     captureForm
@@ -155,7 +159,7 @@ struct LogWorkoutView: View {
     private func openManualReview() {
         guard !isBusy else { return }
         if reviewedNotes != notes {
-            if repeatSourceDate != nil {
+            if repeatSelection != nil {
                 clearRepeatDraft()
                 exercises = []
             }
@@ -196,15 +200,14 @@ struct LogWorkoutView: View {
                 let request = try await parser.repeatRequest(in: source)
                 try Task.checkCancellation()
                 if let request {
-                    let draft = try request.load(in: context, calendar: calendar)
-                    draftName = draft.name
-                    repeatSourceDate = draft.sourceDate
+                    let selection = try request.load(in: context, calendar: calendar)
+                    repeatSelection = selection
                     repeatNotes = ""
-                    exercises = draft.exercises
+                    applyRepeatDraft(selection.source.makeDraft())
                 } else {
                     let result = try await parser.parse(source)
                     try Task.checkCancellation()
-                    if repeatSourceDate != nil { clearRepeatDraft() }
+                    if repeatSelection != nil { clearRepeatDraft() }
                     exercises = result
                 }
                 reviewedNotes = source
@@ -222,9 +225,21 @@ struct LogWorkoutView: View {
         }
     }
 
+    private func selectRepeatSource(_ id: WorkoutRepeatRequest.Source.ID) {
+        let current = WorkoutRepeatRequest.Draft(name: draftName, exercises: exercises)
+        if let draft = repeatSelection?.select(id, keeping: current) {
+            applyRepeatDraft(draft)
+        }
+    }
+
+    private func applyRepeatDraft(_ draft: WorkoutRepeatRequest.Draft) {
+        draftName = draft.name
+        exercises = draft.exercises
+    }
+
     private func clearRepeatDraft() {
         draftName = ""
-        repeatSourceDate = nil
+        repeatSelection = nil
         repeatNotes = ""
     }
 
@@ -235,7 +250,7 @@ struct LogWorkoutView: View {
     }
 
     private func saveWorkout(exercises: [WorkoutExercise]) {
-        let summary = showingReview && repeatSourceDate != nil
+        let summary = showingReview && repeatSelection != nil
             ? repeatNotes.trimmingCharacters(in: .whitespacesAndNewlines)
             : notes
         guard !isBusy, !exercises.isEmpty || !summary.isEmpty, exercises.allSatisfy(\.isValid) else { return }

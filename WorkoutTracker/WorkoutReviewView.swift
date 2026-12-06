@@ -2,24 +2,36 @@ import SwiftUI
 
 struct WorkoutReviewView: View {
     let notes: String
-    let repeatSourceDate: Date?
+    let repeatSelection: WorkoutRepeatRequest.Selection?
     @Binding var name: String
     @Binding var repeatNotes: String
     @Binding var exercises: [WorkoutExercise]
+    @Binding var repeatSourceID: WorkoutRepeatRequest.Source.ID?
 
     var body: some View {
         Form {
             Section {
                 TextField("Workout name (optional)", text: $name)
+                if let repeatSelection, repeatSelection.sources.count > 1 {
+                    Picker("Copy from", selection: $repeatSourceID) {
+                        ForEach(repeatSelection.sources) { source in
+                            Text("\(source.name) · \(source.date, format: .dateTime.month(.abbreviated).day().hour().minute().second())")
+                                .tag(Optional(source.id))
+                        }
+                    }
+                    .pickerStyle(.navigationLink)
+                }
             } footer: {
-                if let repeatSourceDate {
-                    Text("Copied from \(repeatSourceDate, format: .dateTime.month(.abbreviated).day().year().hour().minute()). Review the sets before saving.")
+                if let repeatSelection {
+                    if repeatSelection.sources.count == 1 {
+                        Text("Copied from \(repeatSelection.source.date, format: .dateTime.month(.abbreviated).day().year().hour().minute()). Review the sets before saving.")
+                    }
                 } else {
                     Text("Check the exercises before saving. Each set can have its own reps and weight.")
                 }
             }
             WorkoutExerciseFields(exercises: $exercises)
-            if repeatSourceDate != nil {
+            if repeatSelection != nil {
                 Section("Workout notes") {
                     TextField("Notes for this workout", text: $repeatNotes, axis: .vertical)
                         .lineLimit(3...7)

@@ -17,6 +17,7 @@ struct LogWorkoutView: View {
     @State private var speechProgress = "Preparing microphone…"
     @State private var parseTask: Task<Void, Never>?
     @State private var parseError: String?
+    @State private var selectedWorkoutDate: Date?
     @State private var exercises: [WorkoutExercise] = []
     @State private var draftName = ""
     @State private var repeatSelection: WorkoutRepeatRequest.Selection?
@@ -39,6 +40,13 @@ struct LogWorkoutView: View {
         !notes.isEmpty && !isBusy
     }
 
+    private var workoutDate: Binding<Date> {
+        Binding(
+            get: { selectedWorkoutDate ?? .now },
+            set: { selectedWorkoutDate = $0 }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -46,6 +54,7 @@ struct LogWorkoutView: View {
                     WorkoutReviewView(
                         notes: notes,
                         repeatSelection: repeatSelection,
+                        workoutDate: workoutDate,
                         name: $draftName,
                         repeatNotes: $repeatNotes,
                         exercises: $exercises,
@@ -146,6 +155,8 @@ struct LogWorkoutView: View {
                 }
             }
             Section {
+                DatePicker("Workout date", selection: workoutDate, in: ...Date.now, displayedComponents: .date)
+                    .disabled(isBusy)
                 Button("Log Manually", action: openManualReview)
                     .disabled(isBusy)
                 if !notes.isEmpty {
@@ -258,6 +269,7 @@ struct LogWorkoutView: View {
 
         do {
             try Workout.log(
+                date: selectedWorkoutDate ?? .now,
                 name: showingReview ? draftName : nil,
                 summary: summary,
                 exercises: exercises.map(\.cleanedUp),

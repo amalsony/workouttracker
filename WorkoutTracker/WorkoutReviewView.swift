@@ -3,6 +3,7 @@ import SwiftUI
 struct WorkoutReviewView: View {
     let notes: String
     let repeatSelection: WorkoutRepeatRequest.Selection?
+    @Binding var workoutDate: Date
     @Binding var name: String
     @Binding var repeatNotes: String
     @Binding var exercises: [WorkoutExercise]
@@ -12,6 +13,7 @@ struct WorkoutReviewView: View {
         Form {
             Section {
                 TextField("Workout name (optional)", text: $name)
+                DatePicker("Workout date", selection: $workoutDate, in: ...Date.now, displayedComponents: .date)
                 if let repeatSelection, repeatSelection.sources.count > 1 {
                     Picker("Copy from", selection: $repeatSourceID) {
                         ForEach(repeatSelection.sources) { source in

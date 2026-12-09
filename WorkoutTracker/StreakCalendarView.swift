@@ -19,6 +19,7 @@ struct StreakCalendarView: View {
         let days = monthDays
         let activeDays = workoutDays
         let streak = currentStreak
+        let today = calendar.startOfDay(for: .now)
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
@@ -50,14 +51,15 @@ struct StreakCalendarView: View {
                 }
 
                 ForEach(days, id: \.self) { day in
-                    if activeDays.contains(day) {
+                    let hasWorkouts = activeDays.contains(day)
+                    if day <= today || hasWorkouts {
                         NavigationLink {
                             WorkoutDayView(day: day, calendar: calendar)
                         } label: {
-                            dayCell(day, hasWorkouts: true)
+                            dayCell(day, hasWorkouts: hasWorkouts)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityValue("Workouts logged")
+                        .accessibilityValue(hasWorkouts ? "Workouts logged" : "No workouts logged")
                     } else {
                         dayCell(day, hasWorkouts: false)
                     }
@@ -66,8 +68,8 @@ struct StreakCalendarView: View {
             .id(monthStart)
             .transition(.opacity)
 
-            if days.contains(where: activeDays.contains) {
-                Text("Tap a highlighted day to view workouts.")
+            if days.contains(where: { $0 <= today }) {
+                Text("Tap a day to view or log workouts.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -136,7 +138,7 @@ struct StreakCalendarView: View {
         let start = monthStart
         guard let range = calendar.range(of: .day, in: .month, for: start) else { return [] }
         return (0..<range.count).compactMap { offset in
-            calendar.date(byAdding: .day, value: offset, to: start)
+            calendar.date(byAdding: .day, value: offset, to: start).map { calendar.startOfDay(for: $0) }
         }
     }
 

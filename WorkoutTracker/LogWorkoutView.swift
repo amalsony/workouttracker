@@ -28,6 +28,10 @@ struct LogWorkoutView: View {
     @State private var showingSaveError = false
     @State private var isSaving = false
 
+    init(initialDate: Date? = nil) {
+        _selectedWorkoutDate = State(initialValue: initialDate)
+    }
+
     private var notes: String {
         transcriber.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
     }
